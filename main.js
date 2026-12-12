@@ -1,35 +1,4 @@
-/* main.js — TOSX SPA core
-   Boot + Login + Terminal engine + Commands + Notes + Projects
-   Put this file in the repo root as main.js
-*/
-
-(function () {
-  "use strict";
-
-  /* ======= Config ======= */
-  const CONFIG = {
-    validUsername: "andrfp.co",
-    notesStorageKey: "tosx_notes",
-    projectsUrl: "projects.json",
-    initialNotesUrl: "notes.json",
-    bootDelayMs: 80
-  };
-
-  /* ======= DOM Refs ======= */
-  const $ = selector => document.querySelector(selector);
-  const bootLogEl = $("#boot-log");
-  const loginPanelEl = $("#login-panel");
-  const loginInputEl = $("#login-input");
-  const loginStatusEl = $("#login-status");
-  const appRootEl = $("#app-root");
-  const terminalHistoryEl = $("#terminal-history");
-  const terminalInputEl = $("#terminal-input");
-  const terminalBoxEl = $("#terminal-box");
-  const notesContainerEl = $("#notes-container");
-  const notesEditorEl = $("#notes-editor");
-  const notesStatusEl = $("#notes-status");
-
-<script>
+"use strict";
 // Boot + Login JS
 (function(){
   const bootLog = document.getElementById('boot-log');
@@ -121,13 +90,13 @@
 
   playBootSequence(BOOT_LINES,{delay:100});
 })();
-  // Terminal Engine
+// Terminal Engine
 (function(){
   const input = document.getElementById('terminal-input');
   const history = document.getElementById('terminal-history');
   const PROMPT = "andrfp:~$";
 
-  const COMMANDS = {
+  const COMMANDS = Object.assign(Object.create(null), {
     help: {
       desc: "List available commands",
       action: () => {
@@ -139,19 +108,7 @@
       desc: "About this SPA terminal",
       action: () => "TOSX Terminal SPA by andrfp.co — clean professional + hacker hybrid OS."
     },
-    projects: {
-      desc: "List your projects from JSON",
-      action: async () => {
-        try {
-          const res = await fetch('projects.json');
-          const projects = await res.json();
-          if(!projects.length) return "[projects] no projects yet";
-          return projects.map(p=>`- ${p.name}: ${p.description}`).join('\n');
-        } catch(e){
-          return "[projects] failed to load";
-        }
-      }
-    },
+    projects: { desc: "List projects or use projects open <number>" },
     notes: {
       desc: "Local notes app (saved in localStorage)",
       action: () => {
@@ -163,17 +120,20 @@
     clear: {
       desc: "Clear terminal screen",
       action: () => {
+        historyBuffer.length = 0;
         history.textContent='';
         return '';
       }
     },
     docs: {
       desc: "Open TOSX documentation (sample)",
-      action: () => "Docs: https://github.com/andrfp-co/tosx/blob/main/README.md"
+      action: () => "Docs: https://github.com/andrefp-co/tosx/blob/main/README.md"
     }
-  };
+  });
 
   const historyBuffer = [];
+  const commands = [];
+  let cursor = 0;
 
   function appendHistory(text){
     if(!text) return;
@@ -185,6 +145,8 @@
   async function executeCommand(cmd){
     cmd = (cmd||'').trim();
     if(!cmd) return;
+    commands.push(cmd);
+    cursor = commands.length;
     appendHistory(PROMPT+" "+cmd);
 
     const [base, ...args] = cmd.split(' ');
@@ -201,6 +163,10 @@
     if(e.key === 'Enter'){
       executeCommand(input.value);
       input.value='';
+    } else if(e.key === 'ArrowUp' || e.key === 'ArrowDown'){
+      e.preventDefault();
+      cursor = Math.max(0, Math.min(commands.length, cursor + (e.key === 'ArrowUp' ? -1 : 1)));
+      input.value = commands[cursor] || '';
     } else if(e.key === 'Tab'){
       e.preventDefault();
       const val = input.value.trim();
@@ -217,8 +183,6 @@
   window.addEventListener('tosx:loginSuccess',()=> {
     appendHistory("Type 'help' to see commands.");
   });
-})();
-  // Notes App Integration
 (function(){
   const LOCAL_STORAGE_KEY = 'tosx_notes';
 
@@ -278,8 +242,8 @@
   const PROJECTS_COMMAND = COMMANDS.projects;
   const PROJECTS_URL = 'projects.json';
 
-  // Extend the projects command to allow "projects open <index>"
-  const originalProjectsAction = PROJECTS_COMMAND.action;
+
+
 
   PROJECTS_COMMAND.action = async (args=[]) => {
     let projects = [];
@@ -306,136 +270,6 @@
     } else {
       return "[projects] unknown subcommand. Use: open <number>";
     }
-  };
-})();
-// Terminal History & Enhanced Autocomplete
-(function(){
-  const input = document.getElementById('terminal-input');
-  const historyBuffer = []; // already defined in PART 2, safe to reuse
-  let commandHistory = [];
-  let historyIndex = -1;
-
-  // Listen to keydown for arrow navigation
-  input.addEventListener('keydown', e => {
-    if(e.key === 'ArrowUp'){
-      e.preventDefault();
-      if(commandHistory.length === 0) return;
-      historyIndex = historyIndex <= 0 ? 0 : historyIndex-1;
-      input.value = commandHistory[historyIndex];
-    } else if(e.key === 'ArrowDown'){
-      e.preventDefault();
-      if(commandHistory.length === 0) return;
-      historyIndex = historyIndex >= commandHistory.length-1 ? commandHistory.length-1 : historyIndex+1;
-      input.value = commandHistory[historyIndex] || '';
-    } else if(e.key === 'Tab'){
-      e.preventDefault();
-      const val = input.value.trim();
-      const matches = Object.keys(COMMANDS).filter(c=>c.startsWith(val));
-      if(matches.length === 1){
-        input.value = matches[0]+' ';
-      } else if(matches.length > 1){
-        // Cycle through matches if multiple
-        const current = input.dataset.tabMatch || '';
-        let idx = matches.indexOf(current);
-        idx = (idx + 1) % matches.length;
-        input.value = matches[idx]+' ';
-        input.dataset.tabMatch = matches[idx];
-        appendHistory(matches.join('    '));
-      }
-    }
-  });
-
-  // Wrap original executeCommand to store in history
-  const originalExecute = window.executeCommand;
-  window.executeCommand = async function(cmd){
-    if(cmd && cmd.trim()) commandHistory.push(cmd.trim());
-    historyIndex = commandHistory.length;
-    if(originalExecute) await originalExecute(cmd);
-  };
-})();
-
-// Boot + Login Enhancements
-(function(){
-  const bootLog = document.getElementById('boot-log');
-  const loginPanel = document.getElementById('login-panel');
-  const loginInput = document.getElementById('login-input');
-
-  // Blinking cursor
-  const cursorChar = "_";
-  let cursorVisible = true;
-  setInterval(() => {
-    if(document.hidden) return; // stop when tab inactive
-    if(bootLog){
-      if(cursorVisible){
-        bootLog.textContent = bootLog.textContent.replace(cursorChar,'') + cursorChar;
-      } else {
-        bootLog.textContent = bootLog.textContent.replace(cursorChar,'');
-      }
-      cursorVisible = !cursorVisible;
-    }
-  }, 500);
-
-  // Fade-in login panel smoothly after boot
-  const observer = new MutationObserver(mutations => {
-    mutations.forEach(m => {
-      if(m.target.getAttribute('data-state') === 'login'){
-        loginPanel.style.opacity = 0;
-        loginPanel.style.transition = "opacity 0.6s ease-in-out";
-        loginPanel.removeAttribute('aria-hidden');
-        setTimeout(()=> loginPanel.style.opacity = 1, 50);
-      }
-    });
-  });
-  const bootScreen = document.getElementById('boot-screen');
-  observer.observe(bootScreen, { attributes: true, attributeFilter: ['data-state'] });
-
-  // Optional: subtle beep on login attempt
-  loginInput.addEventListener('keydown', e => {
-    if(e.key === 'Enter'){
-      const audio = new Audio("https://freesound.org/data/previews/341/341695_62460-lq.mp3"); // tiny beep
-      audio.volume = 0.1;
-      audio.play().catch(()=>{});
-    }
-  });
-// Terminal Output Enhancements
-(function(){
-  const historyEl = document.getElementById('terminal-history');
-
-  // Wrap output lines in spans for styling later
-  function formatOutput(text, type='normal'){
-    const lines = text.split('\n');
-    return lines.map(line => `<span class="terminal-line ${type}">${line}</span>`).join('\n');
-  }
-
-  // Override appendHistory to format
-  const originalAppend = window.appendHistory;
-  window.appendHistory = function(text, type='normal'){
-    if(!text) return;
-    const formatted = formatOutput(text, type);
-    historyBuffer.push(formatted);
-    historyEl.innerHTML = historyBuffer.join('<br>'); // use <br> to separate lines
-    historyEl.scrollTop = historyEl.scrollHeight;
-  };
-
-  // Example: highlight project or note names
-  const originalProjectsAction = COMMANDS.projects.action;
-  COMMANDS.projects.action = async function(args=[]){
-    let output = await originalProjectsAction(args);
-    if(output && !output.startsWith('[projects]')){
-      // Highlight project names
-      output = output.replace(/^(\d+): (.+)$/gm, '<span class="project-index">$1</span>: <span class="project-name">$2</span>');
-    }
-    return output;
-  };
-
-  // Highlight notes numbers
-  const originalNotesAction = COMMANDS.notes.action;
-  COMMANDS.notes.action = async function(args=[]){
-    let output = await originalNotesAction(args);
-    if(output && !output.startsWith('[notes]')){
-      output = output.replace(/^(\d+): (.+)$/gm, '<span class="note-index">$1</span>: <span class="note-text">$2</span>');
-    }
-    return output;
   };
 })();
 // Interactive Commands & Easter Eggs
@@ -477,35 +311,14 @@
   clearCmd.action = async function(args=[]){
     if(args[0] && args[0].toLowerCase() === 'reset'){
       historyBuffer.length = 0;
-      localStorage.clear();
-      return "[terminal] reset complete. Reloading SPA...";
+      localStorage.removeItem("tosx_notes");
+      history.textContent = "";
+      return "[terminal] notes and terminal cleared.";
     }
     return await originalClear(args);
   };
 
 })();
-// Final UX Enhancements
-(function(){
-  const input = document.getElementById('terminal-input');
-  const historyEl = document.getElementById('terminal-history');
-
-  // Auto-focus input on page load
-  window.addEventListener('load', () => {
-    input.focus();
-  });
-
-  // Smooth scroll terminal history
-  const originalAppend = window.appendHistory;
-  window.appendHistory = function(text, type='normal'){
-    if(!text) return;
-    if(originalAppend) originalAppend(text, type);
-    historyEl.scrollTo({
-      top: historyEl.scrollHeight,
-      behavior: 'smooth'
-    });
-  };
-
-  // Terminal prompt animations
   const prompt = document.getElementById('terminal-prompt');
   input.addEventListener('focus', () => {
     prompt.classList.add('prompt-active');
@@ -524,10 +337,3 @@
   });
 
 })();
-
-</script>
-
-
-
-
-
